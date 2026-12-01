@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "game": "Star Wars Uprising",
+  "version": "3.0.1",
+  "locale": "en",
+  "platform": "android",
+  "generated_at": "2026-12-01",
+  "source": {
+    "file": "star-wars-uprising-3-0-1.apk",
+    "size_bytes": 74705343,
+    "sha256": "78833F3469A38FDD1AC07A4A3758EFBD256AE1BB48A9D98923CF0C3F70E15E0C"
+  },
+  "decompiler": {
+    "tool": "dnSpy.Console",
+    "version": "6.1.8",
+    "runtime": "dotnet 8",
+    "language": "C#",
+    "options": [
+      "--no-sln",
+      "--no-resources"
+    ]
+  },
+  "command": "python tools/decompile.py",
+  "output_root": "decompiled/v3.0.1-en",
+  "assemblies": [
+    {
+      "name": "Assembly-CSharp.dll",
+      "size_bytes": 4787200,
+      "sha256": "D34CBD681FC673EB8050228E7DC5D40C43F51BDF8EA107D67B675E6650EA9A77",
+      "cs_files": 2370
+    },
+    {
+      "name": "Assembly-CSharp-firstpass.dll",
+      "size_bytes": 2799616,
+      "sha256": "B79F647EC6DF3C029062B31DB9888D59EC970CDCF7846CF55A4352B8B78ED356",
+      "cs_files": 2007
+    },
+    {
+      "name": "crypto.dll",
+      "size_bytes": 739328,
+      "sha256": "13398B03A7A353F9F5368A222491CDB9AD9F56E2FF8D9ABD17671EBBA61B32EC",
+      "cs_files": 449
+    },
+    {
+      "name": "UnityEngine.Networking.dll",
+      "size_bytes": 196608,
+      "sha256": "A02A1883CB5EC6A9B163245438B9FC6FE9E4FFE58A7EF0AA5EEBA1E4A8286498",
+      "cs_files": 75
+    }
+  ],
+  "total_cs_files": 4897,
+  "notes": "Generated output; do not hand-edit."
+}

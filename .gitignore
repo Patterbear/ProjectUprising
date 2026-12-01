@@ -1,0 +1,11 @@
+exported/
+working/
+dump/
+
+# Python (server emulator)
+__pycache__/
+*.py[cod]
+.venv/
+desktop.ini
+*.apk
+*.zip

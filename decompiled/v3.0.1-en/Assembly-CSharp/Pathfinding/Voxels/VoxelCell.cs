@@ -1,0 +1,71 @@
+﻿using System;
+
+namespace Pathfinding.Voxels
+{
+	// Token: 0x0200008C RID: 140
+	public struct VoxelCell
+	{
+		// Token: 0x06000572 RID: 1394 RVA: 0x00031F68 File Offset: 0x00030168
+		public void AddSpan(uint bottom, uint top, int area, int voxelWalkableClimb)
+		{
+			VoxelSpan voxelSpan = new VoxelSpan(bottom, top, area);
+			if (this.firstSpan == null)
+			{
+				this.firstSpan = voxelSpan;
+				return;
+			}
+			VoxelSpan voxelSpan2 = null;
+			VoxelSpan voxelSpan3 = this.firstSpan;
+			while (voxelSpan3 != null)
+			{
+				if (voxelSpan3.bottom > voxelSpan.top)
+				{
+					break;
+				}
+				if (voxelSpan3.top < voxelSpan.bottom)
+				{
+					voxelSpan2 = voxelSpan3;
+					voxelSpan3 = voxelSpan3.next;
+				}
+				else
+				{
+					if (voxelSpan3.bottom < bottom)
+					{
+						voxelSpan.bottom = voxelSpan3.bottom;
+					}
+					if (voxelSpan3.top > top)
+					{
+						voxelSpan.top = voxelSpan3.top;
+					}
+					if (AstarMath.Abs((int)(voxelSpan.top - voxelSpan3.top)) <= voxelWalkableClimb)
+					{
+						voxelSpan.area = AstarMath.Max(voxelSpan.area, voxelSpan3.area);
+					}
+					VoxelSpan next = voxelSpan3.next;
+					if (voxelSpan2 != null)
+					{
+						voxelSpan2.next = next;
+					}
+					else
+					{
+						this.firstSpan = next;
+					}
+					voxelSpan3 = next;
+				}
+			}
+			if (voxelSpan2 != null)
+			{
+				voxelSpan.next = voxelSpan2.next;
+				voxelSpan2.next = voxelSpan;
+			}
+			else
+			{
+				voxelSpan.next = this.firstSpan;
+				this.firstSpan = voxelSpan;
+			}
+		}
+
+		// Token: 0x0400041E RID: 1054
+		public VoxelSpan firstSpan;
+	}
+}

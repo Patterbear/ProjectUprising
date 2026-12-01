@@ -1,0 +1,11 @@
+# Decompiled output is generated: preserve the exact bytes/line endings so
+# regeneration produces identical files.
+decompiled/**/*.cs -text
+decompiled/**/*.csproj -text
+
+# Large binary inputs
+*.apk binary
+*.zip binary
+*.dll binary
+*.so binary
+*.wad binary
