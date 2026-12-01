@@ -1,0 +1,8 @@
+{
+  "bind_host": "0.0.0.0",
+  "port": 8080,
+  "public_url": "http://192.168.0.226:8080",
+  "api_key": "fWE$+rVB>KIq7xz[8-&|Kcw?4`}N`@*#&pn>FS-Z-(E9i8Y+J*3y+/G{r6x1H< O",
+  "verify_signatures": false,
+  "log_dir": "working/server_logs"
+}
