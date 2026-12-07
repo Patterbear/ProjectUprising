@@ -26,12 +26,16 @@ def main() -> None:
         cases = [
             ("/public/api/android/3.0.1", None),
             ("/auth/init", b"{}"),
+            ("/auth/enumerate", b'{"auth":{"device":{"udid":"abc"}}}'),
             ("/auth/prelogin", b"{}"),
             (
                 "/auth/login",
                 b'{"authenticator":"device","credentials":{"udid":"abc"}}',
             ),
             ("/account/data", None),
+            ("/tuning", None),
+            ("/master/list", None),
+            ("/push/token", None),
             ("/util/ping", b"{}"),
         ]
         for path, data in cases:
@@ -43,6 +47,15 @@ def main() -> None:
             with urllib.request.urlopen(request, timeout=5) as response:
                 body = json.loads(response.read())
             print(path, response.status, json.dumps(body)[:240])
+            if path == "/account/data":
+                files = body["result"].get("ota", {}).get("ota", {}).get("files", [])
+                print("   OTA bundles:", len(files), [f["name"] for f in files])
+
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{cfg.port}/ota/ota_ui.wad", timeout=20
+        ) as response:
+            wad = response.read()
+        print("ota_ui.wad:", response.status, len(wad), "bytes, zip:", wad[:2] == b"PK")
 
         print(
             "sig sample:",

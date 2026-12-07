@@ -12,11 +12,12 @@ import re
 import secrets
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .config import Config
+from .config import ROOT, Config
 from .protocol import compute_signature, envelope, parse_query
 
 
@@ -31,6 +32,8 @@ class SparxServer:
         self._next_uid = 1000000001
         self._users: dict[str, int] = {}
         self._sessions: dict[str, int] = {}
+        self.ota_dir = ROOT / "working" / "assets" / "com.kabam.swat" / "files" / "asset_cache"
+        self._ota_map: dict[str, Path] = {}
 
     def log(self, entry: dict) -> None:
         entry["time"] = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -44,18 +47,89 @@ class SparxServer:
                 self._next_uid += 1
             return self._users[udid]
 
+    def _build_ota_map(self) -> dict[str, Path]:
+        if self._ota_map or not self.ota_dir.is_dir():
+            return self._ota_map
+        for wad in self.ota_dir.glob("*.wad"):
+            try:
+                with zipfile.ZipFile(wad) as archive:
+                    for entry in archive.namelist():
+                        name = entry.split("/", 1)[0]
+                        if name and name not in self._ota_map:
+                            self._ota_map[name] = wad
+                        break
+            except (OSError, zipfile.BadZipFile):
+                continue
+        return self._ota_map
+
+    def _ota_file(self, name: str) -> dict | None:
+        wad = self._build_ota_map().get(name)
+        if wad is None:
+            return None
+        return {
+            "url": f"{self.config.public_url}/ota/{name}.wad",
+            "name": name,
+            "size": wad.stat().st_size,
+            "uncompressed": 0,
+            "background": False,
+            "clientAction": 0,
+            "cl": "local",
+        }
+
+    def ota_bytes(self, filename: str) -> bytes | None:
+        name = filename[:-4] if filename.endswith(".wad") else filename
+        wad = self._build_ota_map().get(name)
+        return wad.read_bytes() if wad is not None else None
+
+    def _user_object(self, udid: str) -> dict:
+        return {
+            "uid": self.user_for(udid),
+            "name": "Guest",
+            "naid": udid,
+            "level": 1,
+            "geo": "GB",
+            "geo_join": "GB",
+            "cohort": 0,
+            "revenue": 0,
+            "time_revenue": 0,
+            "time_last": int(time.time()),
+        }
+
     def route(self, method: str, path: str, query: dict[str, str], body: bytes) -> dict:
         """Return the `result` object for a known endpoint."""
         if method == "GET" and path.startswith("/public/api/"):
             return {"api.url": self.config.public_url}
 
         if method == "POST" and path == "/auth/init":
-            # Keep only the device authenticator; the others need external SDKs.
-            result: dict[str, object] = {"deeplinking": {"enabled": False}}
-            for name in ("device", "gamecenter", "facebook", "kabam", "google"):
-                result[f"auth.{name}"] = name == "device"
-            result["device"] = {}
+            # Dot.Find treats dots as nested paths, so `auth.google` must be a
+            # nested object rather than a flat key. Keep only `device`; the
+            # others need external SDKs and cause the client to hang/crash.
+            names = ("device", "gamecenter", "facebook", "wske", "google")
+            result: dict[str, object] = {
+                "auth": {name: name == "device" for name in names},
+                "deeplinking": {"enabled": False},
+            }
+            for name in names:
+                result[name] = {"enabled": name == "device"}
             return result
+
+        if method == "POST" and path == "/auth/enumerate":
+            data = json.loads(body.decode("utf-8", errors="replace") or "{}")
+            auth = data.get("auth") or {}
+            device = auth.get("device") or {}
+            udid = str(device.get("udid", "unknown"))
+            return [
+                {
+                    "user": self._user_object(udid),
+                    "auth": {
+                        "device": {
+                            "udid": udid,
+                            "deviceName": str(device.get("deviceName", "<unknown>")),
+                            "deviceModel": str(device.get("deviceModel", "unknown")),
+                        }
+                    },
+                }
+            ]
 
         if method == "POST" and path == "/auth/prelogin":
             return {"salt": "local-salt"}
@@ -69,17 +143,7 @@ class SparxServer:
             with self._state_lock:
                 self._sessions[token] = uid
             return {
-                "user": {
-                    "uid": uid,
-                    "name": "Guest",
-                    "level": 1,
-                    "geo": "GB",
-                    "geo_join": "GB",
-                    "cohort": 0,
-                    "revenue": 0,
-                    "time_revenue": 0,
-                    "time_last": int(time.time()),
-                },
+                "user": self._user_object(udid),
                 "auth_data": {"udid": udid},
                 "server_tag": "local",
                 "stoken": token,
@@ -88,8 +152,43 @@ class SparxServer:
             }
 
         if method == "GET" and path == "/account/data":
-            # Filled in iteratively as we discover which managers need data.
-            return {}
+            # `tuning` as an empty array stops TuningManager from issuing a
+            # separate /tuning request and keeps its parser happy.
+            result: dict[str, object] = {"tuning": []}
+            names = ["ota_ui", "ota_main", "ota_core"] + sorted(
+                name for name in self._build_ota_map() if name.startswith("ota_datamodels")
+            )
+            files = [f for f in (self._ota_file(name) for name in names) if f]
+            if files:
+                result["ota"] = {
+                    "check": "local-ota-5",
+                    "refresh": 86400,
+                    "ota": {"files": files},
+                }
+            return result
+
+
+        if method == "GET" and path == "/tuning":
+            return []
+
+        if method == "GET" and path == "/master/list":
+            # GameManager.FatalError(ID_SPARX_ERROR_UNKNOWN) if this is empty.
+            return [
+                {
+                    "endpoint": self.config.public_url,
+                    "token": "local-master-token",
+                    "name": "Local",
+                    "pingPort": 8090,
+                }
+            ]
+
+        if method == "GET" and path == "/push/token":
+            # PushManager sets SubSystemState.Error when `websocket` is missing,
+            # which makes Hub raise ID_SPARX_ERROR_UNKNOWN ("mynocks").
+            websocket = self.config.public_url.replace("http://", "ws://").replace(
+                "https://", "wss://"
+            )
+            return {"websocket": websocket + "/push"}
 
         if method == "POST" and path == "/util/ping":
             return {}
@@ -130,6 +229,14 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0") or "0")
         body = self.rfile.read(length) if length else b""
 
+        if method == "GET" and path.startswith("/ota/"):
+            data = self.emulator.ota_bytes(path.rsplit("/", 1)[-1])
+            if data is None:
+                self._send_raw(404, b"not found", "text/plain")
+            else:
+                self._send_raw(200, data, "application/octet-stream")
+            return
+
         host = self.headers.get("Host", "").split(":")[0]
         valid, provided, expected = self.emulator.check_signature(
             method, host, raw_path, query, body
@@ -139,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                 "method": method,
                 "path": raw_path,
                 "query": query,
-                "body": body.decode("utf-8", errors="replace")[:20000],
+                "body": body.decode("utf-8", errors="replace")[:500000],
                 "sig_valid": valid,
                 "sig_provided": provided,
                 "sig_expected": expected,
@@ -154,9 +261,24 @@ class Handler(BaseHTTPRequestHandler):
             result = self.emulator.route(method, path, query, body)
             payload = envelope(result)
         except Exception as exc:  # keep the client alive and log the failure
-            self.emulator.log({"error": repr(exc), "path": path})
+            self.emulator.log({"error": repr(exc), "path": raw_path})
             payload = envelope(error="internal_error")
+        self.emulator.log(
+            {
+                "response": json.dumps(payload, ensure_ascii=False)[:20000],
+                "path": raw_path,
+                "method": method,
+            }
+        )
         self._send(200, payload)
+
+    def _send_raw(self, status: int, data: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _send(self, status: int, payload: dict) -> None:
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")

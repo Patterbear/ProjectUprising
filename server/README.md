@@ -52,7 +52,25 @@ If the host IP is unreachable, check the guest's gateway with
 `adb shell ip route` — BlueStacks NAT sometimes uses a different subnet. The
 emulator log will show whether requests are arriving at all.
 
-## 4. Iterate
+## 4. OTA assets (required for the menu)
+
+`GameStateLogin.CreateUI()` loads `UIPrefabs/General/MainHudUI`, which lives in
+the `ota_main` bundle (not `ota_ui`). Both `ota_ui` and `ota_main` are therefore
+advertised. Without them the client sits on "logging in" with:
+
+```
+ArgumentException: The thing you want to instantiate is null.
+  at GameStateLogin.CreateUI ()
+```
+
+Extract the `ota_ui` WAD from `Star Wars Uprising v3.0.1 Data.zip` into
+`working/assets/com.kabam.swat/files/asset_cache/` (a patcher helper does this
+on demand). `/account/data` then advertises it to `OTAManager`, and the server
+serves it at `GET /ota/ota_ui.wad`, so the client downloads and mounts it like
+the original OTA CDN would. Add the other WADs to the same folder if further
+bundles are needed.
+
+## 5. Iterate
 
 Each request is logged with its query string, JSON body, and whether the
 HMAC-SHA1 `sig` matches the client's hardcoded API key. Signature checking is
