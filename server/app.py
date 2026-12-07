@@ -33,6 +33,7 @@ class SparxServer:
         self._users: dict[str, int] = {}
         self._sessions: dict[str, int] = {}
         self.ota_dir = ROOT / "working" / "assets" / "com.kabam.swat" / "files" / "asset_cache"
+        self.ota_custom_dir = ROOT / "working" / "assets_custom"
         self._ota_map: dict[str, Path] = {}
 
     def log(self, entry: dict) -> None:
@@ -48,9 +49,11 @@ class SparxServer:
             return self._users[udid]
 
     def _build_ota_map(self) -> dict[str, Path]:
-        if self._ota_map or not self.ota_dir.is_dir():
+        if self._ota_map:
             return self._ota_map
-        for wad in self.ota_dir.glob("*.wad"):
+        wads = list(self.ota_dir.glob("*.wad")) if self.ota_dir.is_dir() else []
+        wads += list(self.ota_custom_dir.glob("*.wad")) if self.ota_custom_dir.is_dir() else []
+        for wad in wads:
             try:
                 with zipfile.ZipFile(wad) as archive:
                     for entry in archive.namelist():
@@ -155,13 +158,11 @@ class SparxServer:
             # `tuning` as an empty array stops TuningManager from issuing a
             # separate /tuning request and keeps its parser happy.
             result: dict[str, object] = {"tuning": []}
-            names = ["ota_ui", "ota_main", "ota_core"] + sorted(
-                name for name in self._build_ota_map() if name.startswith("ota_datamodels")
-            )
+            names = sorted(self._build_ota_map())
             files = [f for f in (self._ota_file(name) for name in names) if f]
             if files:
                 result["ota"] = {
-                    "check": "local-ota-5",
+                    "check": "local-ota-7",
                     "refresh": 86400,
                     "ota": {"files": files},
                 }

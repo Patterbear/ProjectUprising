@@ -68,7 +68,18 @@ Extract the `ota_ui` WAD from `Star Wars Uprising v3.0.1 Data.zip` into
 on demand). `/account/data` then advertises it to `OTAManager`, and the server
 serves it at `GET /ota/ota_ui.wad`, so the client downloads and mounts it like
 the original OTA CDN would. Add the other WADs to the same folder if further
-bundles are needed.
+bundles are needed. All WADs found there (plus custom ones in
+`working/assets_custom/`) are advertised automatically.
+
+`ota_loc_en` is a custom pack generated from the older EN 2.1.4 OBB by:
+
+```powershell
+python tools/build_locale_pack.py
+```
+
+It supplies `Bundles/Languages/en` so UI strings render instead of raw keys
+like `ui_submit_button`. The packaged 3.0.1 APK is the Russian build and only
+contains `Bundles/Languages/ru`.
 
 ## 5. Iterate
 
